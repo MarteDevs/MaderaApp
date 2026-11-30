@@ -4,6 +4,8 @@ import com.mars.madereraapp.data.local.dao.RequerimientoDao
 import com.mars.madereraapp.data.local.entities.RequerimientoDetalleEntity
 import com.mars.madereraapp.data.local.entities.RequerimientoEntity
 import com.mars.madereraapp.data.remote.DetalleRequest
+import com.mars.madereraapp.data.remote.ParseoIARequest
+import com.mars.madereraapp.data.remote.ParseoIAResponse
 import com.mars.madereraapp.data.remote.RequerimientoApiService
 import com.mars.madereraapp.data.remote.RequerimientoRequest
 import kotlinx.coroutines.flow.Flow
@@ -122,6 +124,15 @@ class RequerimientoRepository @Inject constructor(
             } else {
                 Result.failure(Exception(response.mensaje ?: "Error al cerrar"))
             }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(e)
+        }
+    }
+
+    suspend fun parsearIA(texto: String?, imagenBase64: String?): Result<ParseoIAResponse> {
+        return try {
+            Result.success(apiService.parsearIA(ParseoIARequest(texto = texto, imagen_base64 = imagenBase64)))
         } catch (e: Exception) {
             e.printStackTrace()
             Result.failure(e)

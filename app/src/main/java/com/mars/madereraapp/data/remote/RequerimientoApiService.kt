@@ -51,6 +51,26 @@ data class RequerimientoDetalleItem(
     val faltante: Double
 )
 
+data class ParseoIARequest(
+    val texto: String? = null,
+    val imagen_base64: String? = null
+)
+
+data class ParseoIADetalleResponse(
+    val articulo_id: Int?,
+    val articulo_sin_identificar: String?,
+    val cantidad: Double?
+)
+
+data class ParseoIAResponse(
+    val fecha: String,
+    val mina_id: Int?,
+    val mina_sin_identificar: String?,
+    val supervisor_id: Int?,
+    val supervisor_sin_identificar: String?,
+    val detalles: List<ParseoIADetalleResponse>
+)
+
 interface RequerimientoApiService {
     @GET("requerimientos/historial")
     suspend fun getHistorial(): List<RequerimientoHistorialItem>
@@ -63,4 +83,7 @@ interface RequerimientoApiService {
 
     @PUT("requerimientos/{id}/forzar-cierre")
     suspend fun forzarCierre(@retrofit2.http.Path("id") id: Int): RequerimientoResponse
+
+    @POST("requerimientos/parsear-ia")
+    suspend fun parsearIA(@Body body: ParseoIARequest): ParseoIAResponse
 }

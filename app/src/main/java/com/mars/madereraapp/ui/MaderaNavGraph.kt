@@ -12,6 +12,7 @@ import com.mars.madereraapp.ui.auth.LoginScreen
 import com.mars.madereraapp.ui.auth.SessionViewModel
 import com.mars.madereraapp.ui.ingresos.IngresoDetalleScreen
 import com.mars.madereraapp.ui.ingresos.NewIngresoScreen
+import com.mars.madereraapp.ui.requerimientos.NuevoRequerimientoIAScreen
 import com.mars.madereraapp.ui.requerimientos.RequerimientoDetalleScreen
 
 @Composable
@@ -125,6 +126,20 @@ fun MaderaNavGraph(
                 ingresoId = id,
                 onNavigateBack = { navController.popBackStack() }
             )
+        }
+
+        composable(
+            "nuevo_requerimiento_ia",
+            enterTransition = {
+                fadeIn(animationSpec = tween(350)) +
+                slideInVertically(initialOffsetY = { it / 2 }, animationSpec = tween(400, easing = FastOutSlowInEasing))
+            },
+            popExitTransition = {
+                fadeOut(animationSpec = tween(250)) +
+                slideOutVertically(targetOffsetY = { it / 2 }, animationSpec = tween(300))
+            }
+        ) {
+            NuevoRequerimientoIAScreen(onNavigateBack = { navController.popBackStack() })
         }
     }
 }

@@ -1,179 +1,130 @@
-# Madera Poltand
+# Madera Poltand — App Android
 
-Una aplicación Android moderna para la gestión de inventario y operaciones de Madera Poltand.
+App Android nativa para la operación diaria en campo: registrar ingresos de mercadería y revisar requerimientos, con soporte **offline-first**. Es el equivalente móvil del [panel web](../frontend_madera), contra el mismo [backend](../backend).
 
-## 📱 Características
+## Stack
 
-- Interfaz moderna con Jetpack Compose
-- Arquitectura escalable con Hilt para inyección de dependencias
-- Soporte para Android 8.0 (API 26) y superior
-- Diseño responsivo para múltiples dispositivos
+- **Kotlin** + **Jetpack Compose** (UI declarativa)
+- **Arquitectura MVVM + Clean Architecture**
+- **Hilt** (inyección de dependencias)
+- **Room** (base de datos local SQLite)
+- **WorkManager** (sincronización en segundo plano)
+- **Retrofit** + **OkHttp** (cliente HTTP)
+- **DataStore** (sesión)
 
-## 🛠️ Requisitos Previos
+## Arquitectura
 
-- Android Studio Arctic Fox o superior
-- Java 11 o superior
-- Gradle 8.0 o superior
+```
+ui/ (Compose + ViewModel)
+   │  observa
+   ▼
+repository/  ──────────────►  remote/ (Retrofit → backend)
+   │
+   ▼
+local/ (Room: entities + DAOs)
+   │
+   ▼
+sync/ (WorkManager: sube lo pendiente cuando hay conexión)
+```
+
+Los repositorios son la fuente de verdad: la UI nunca llama a Retrofit directamente. Cada alta (ingreso, requerimiento) se guarda primero en Room marcada como `isPendingSync = true`, y un `Worker` la sube al backend en segundo plano apenas hay conexión — la app funciona sin internet y sincroniza sola después.
+
+### Flujo offline-first
+
+1. El usuario registra un ingreso/requerimiento → se guarda en Room (`Repository.guardarXLocal`).
+2. Se encola un `OneTimeWorkRequest` (`enqueueUploadWork`) con el id local.
+3. El `Worker` correspondiente (`UploadIngresoWorker` / `UploadRequerimientoWorker`, ambos heredan de `BaseSyncWorker`) intenta subirlo al backend cuando WorkManager decide que hay condiciones (red disponible).
+4. Si falla, WorkManager reintenta solo; si tiene éxito, marca el registro local como sincronizado con el id real del servidor.
+
+## Features implementadas
+
+- **Login** con JWT y sesión persistida (DataStore).
+- **Requerimientos**: listado con filtros, detalle con lo pedido/entregado/faltante por artículo.
+- **Ingresos**: alta de ingreso contra requerimientos pendientes, listado y detalle — funciona offline.
+- **Análisis**: reportes.
+- **Nuevo Requerimiento desde WhatsApp (IA)**: ver sección dedicada abajo.
+
+### Compartir un pedido de WhatsApp directo a la app
+
+En vez de tipear a mano un pedido que llega por WhatsApp, el usuario selecciona el/los mensajes (texto o foto de una nota) y usa el botón **"Compartir"** nativo de Android, eligiendo esta app como destino:
+
+1. `AndroidManifest.xml` registra `MainActivity` como receptor de `ACTION_SEND` para `text/plain` e `image/*`.
+2. `MainActivity` captura el contenido compartido y lo deja en `PendingShareHolder` (si el usuario no está logueado, queda ahí hasta que inicie sesión).
+3. Al haber sesión, se navega a `NuevoRequerimientoIAScreen`, que manda el texto/imagen al backend (`POST /requerimientos/parsear-ia`).
+4. El backend resuelve artículo/mina/supervisor contra el catálogo real usando IA y devuelve un borrador — la pantalla **precarga el formulario, nunca guarda directo**. El usuario revisa, completa los precios (que WhatsApp nunca trae) y recién ahí confirma.
+5. Al confirmar, se usa el mismo camino offline-first que el resto de la app (`RequerimientoRepository.guardarRequerimientoLocal` + `UploadRequerimientoWorker`).
+
+No se conecta nada a la API oficial de WhatsApp ni se toca el número — es el share nativo del sistema operativo, así que no hay nada que autorizar ni ningún límite de WhatsApp de por medio.
+
+## Requisitos previos
+
+- Android Studio (reciente) + JDK 11+
 - Android SDK 35
-- Git
+- Un backend corriendo (local o remoto) accesible desde el celular/emulador
 
-## 🚀 Instalación y Compilación
+## Configuración antes de compilar
 
-### 1. Clonar el repositorio
+### 1. Firma de release (`keystore.properties`)
+
+La firma de los builds de release **no vive en el repo**. Copiar la plantilla y completar con los valores reales (pedirlos a quien tenga el keystore):
 
 ```bash
-git clone <tu-repositorio>
+cp keystore.properties.example keystore.properties
+# editar keystore.properties con storeFile / storePassword / keyAlias / keyPassword reales
+```
+
+Sin este archivo, `./gradlew assembleDebug` funciona igual, pero `assembleRelease`/`bundleRelease` fallan explícitamente (fail-closed) en vez de usar un valor por defecto.
+
+### 2. URL del backend
+
+Revisar `NetworkModule.kt` (Hilt) para apuntar al backend correcto (local o producción).
+
+## Instalación y compilación
+
+```bash
+git clone <este-repositorio>
 cd MaderaApp
-```
-
-### 2. Configurar dependencias
-
-```bash
 ./gradlew build
+./gradlew installDebug      # compilar e instalar en emulador/dispositivo
 ```
 
-### 3. Ejecutar la aplicación en desarrollo
-
-Para compilar y ejecutar en emulador o dispositivo:
+### Build de producción
 
 ```bash
-./gradlew installDebug
+./gradlew assembleRelease   # APK firmado en app/build/outputs/apk/release/
+./gradlew bundleRelease     # AAB para Play Store en app/build/outputs/bundle/release/
 ```
 
-### 4. Compilar versión de producción
-
-La aplicación viene preconfigurada con firma para producción. Para generar el APK/AAB firmado:
-
-```bash
-# Generar APK release
-./gradlew assembleRelease
-
-# Generar Android App Bundle (AAB) para Play Store
-./gradlew bundleRelease
-```
-
-Los archivos generados estarán ubicados en:
-- `app/build/outputs/apk/release/` (APK)
-- `app/build/outputs/bundle/release/` (AAB)
-
-## 📋 Estructura del Proyecto
+## Estructura del proyecto
 
 ```
 MaderaApp/
-├── app/                          # Módulo principal de la aplicación
-│   ├── src/
-│   │   ├── main/
-│   │   │   ├── java/             # Código Kotlin/Java
-│   │   │   ├── res/              # Recursos (layouts, strings, colores, etc.)
-│   │   │   └── AndroidManifest.xml
-│   │   ├── test/                 # Tests unitarios
-│   │   └── androidTest/          # Tests instrumentados
-│   ├── build.gradle.kts          # Configuración del módulo
-│   ├── proguard-rules.pro        # Reglas de ofuscación
-│   └── release.keystore          # Certificado de firma
-├── gradle/                       # Configuración de gradle
-├── build.gradle.kts              # Configuración root
-├── settings.gradle.kts           # Configuración de módulos
-└── gradle.properties             # Propiedades de gradle
-
+├── app/
+│   ├── src/main/
+│   │   ├── java/com/mars/madereraapp/
+│   │   │   ├── data/           # local (Room), remote (Retrofit), repository/, sync/ (WorkManager)
+│   │   │   ├── di/             # módulos Hilt + singletons (PendingShareHolder, UnauthorizedEventBus)
+│   │   │   └── ui/             # pantallas Compose + ViewModels, por dominio
+│   │   └── AndroidManifest.xml
+│   ├── build.gradle.kts
+│   └── keystore.properties.example
+├── gradle/
+└── settings.gradle.kts
 ```
 
-## 🔧 Configuración
-
-### Versión de la Aplicación
-
-Editar en `app/build.gradle.kts`:
-```kotlin
-versionCode = 1        // Incrementar para cada release
-versionName = "1.0"    // Versión pública
-```
-
-### Certificado de Firma
-
-La aplicación está configurada con un certificado de firma para producción en `app/release.keystore`.
-
-> **⚠️ Importante**: Este archivo no debe ser compartido públicamente. Se recomienda mantenerlo en un lugar seguro.
-
-## 🧪 Tests
-
-### Ejecutar tests unitarios
-```bash
-./gradlew test
-```
-
-### Ejecutar tests instrumentados
-```bash
-./gradlew connectedAndroidTest
-```
-
-### Ejecutar todos los tests
-```bash
-./gradlew testDebug connectedAndroidTest
-```
-
-## 🔍 Verificar la Compilación
-
-Para verificar que todo esté configurado correctamente:
+## Tests
 
 ```bash
-./gradlew check
+./gradlew test                    # unitarios
+./gradlew connectedAndroidTest     # instrumentados (requiere emulador/dispositivo)
 ```
 
-## 📦 Distribución
+## Solución de problemas
 
-### Para Google Play Store
+- **`assembleRelease` falla pidiendo `keystore.properties`**: ver sección de configuración arriba — es intencional, no un bug.
+- **Error de versión de SDK**: instalar Android SDK 35 desde Android Studio (Settings → SDK Manager).
+- **Falla de dependencias**: `./gradlew clean build`.
 
-1. Generar AAB (Android App Bundle):
-   ```bash
-   ./gradlew bundleRelease
-   ```
+## Versión actual
 
-2. El archivo estará en: `app/build/outputs/bundle/release/app-release.aab`
-
-3. Subir a Google Play Console
-
-### Para Distribución Directa
-
-1. Generar APK:
-   ```bash
-   ./gradlew assembleRelease
-   ```
-
-2. El archivo estará en: `app/build/outputs/apk/release/app-release.apk`
-
-3. Distribuir el APK según sea necesario
-
-## 🐛 Solución de Problemas
-
-### Error: "release.keystore no encontrado"
-Verificar que el archivo `app/release.keystore` existe en el directorio correcto.
-
-### Error: "SDK version not found"
-Instalar el SDK 35 desde Android Studio:
-- Abirir Android Studio > Settings > SDK Manager
-- Instalar Android SDK 35
-
-### La compilación falla por dependencias
-Limpiar y reconstruir:
-```bash
-./gradlew clean build
-```
-
-## 📝 Licencia
-
-Este proyecto es propietario de Madera Poltand.
-
-## 👥 Contacto
-
-Para preguntas o soporte, contactar al equipo de desarrollo de Madera Poltand.
-
-## 📈 Versión Actual
-
-- **Versión**: 1.0
-- **Código de Versión**: 1
-- **Android Mínimo**: API 26 (Android 8.0)
-- **Android Objetivo**: API 35 (Android 15)
-
----
-
-**Última actualización**: Enero 2026
+- Mínimo: API 26 (Android 8.0) · Objetivo: API 35 (Android 15)

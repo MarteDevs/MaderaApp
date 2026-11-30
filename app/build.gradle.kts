@@ -1,9 +1,32 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
+}
+
+// Credenciales de firma de release: viven en keystore.properties (no trackeado
+// en git), nunca en texto plano acá. Ver keystore.properties.example.
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreFileExists = keystorePropertiesFile.exists()
+val keystoreProperties = Properties().apply {
+    if (keystoreFileExists) load(FileInputStream(keystorePropertiesFile))
+}
+
+// Fail-closed: si falta el archivo, solo rompe cuando se pide un build de
+// release (assembleRelease/bundleRelease), no en cada compileDebug.
+gradle.taskGraph.whenReady {
+    val pideRelease = allTasks.any { it.name.contains("Release") }
+    if (pideRelease && !keystoreFileExists) {
+        throw GradleException(
+            "Falta MaderaApp/keystore.properties: copiá keystore.properties.example y completá " +
+                "storeFile/storePassword/keyAlias/keyPassword antes de armar un build de release."
+        )
+    }
 }
 
 android {
@@ -22,10 +45,12 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("release.keystore")
-            storePassword = "REDACTED"
-            keyAlias = "release"
-            keyPassword = "REDACTED"
+            if (keystoreFileExists) {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
         }
     }
 

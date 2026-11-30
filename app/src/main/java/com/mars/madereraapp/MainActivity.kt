@@ -1,5 +1,8 @@
 package com.mars.madereraapp
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,6 +19,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
+import com.mars.madereraapp.di.PendingShare
+import com.mars.madereraapp.di.PendingShareHolder
 import com.mars.madereraapp.di.UnauthorizedEventBus
 import com.mars.madereraapp.ui.MaderaNavGraph
 import com.mars.madereraapp.ui.auth.SessionViewModel
@@ -30,10 +35,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleShareIntent(intent)
         enableEdgeToEdge()
         setContent {
             MadereraAppTheme {
                 val isLoggedIn by sessionViewModel.isLoggedIn.collectAsState()
+                val pendingShare by PendingShareHolder.pending.collectAsState()
                 val navController = rememberNavController()
 
                 // Observar el event bus de 401: si el token expiró, cerrar sesión y volver al login
@@ -43,6 +50,15 @@ class MainActivity : ComponentActivity() {
                         navController.navigate("login") {
                             popUpTo(0) { inclusive = true }
                         }
+                    }
+                }
+
+                // Si llegó algo compartido desde WhatsApp y ya hay sesión, abrir la
+                // pantalla de confirmación. Si todavía no hay sesión, queda guardado
+                // en PendingShareHolder hasta que el usuario inicie sesión.
+                LaunchedEffect(isLoggedIn, pendingShare) {
+                    if (isLoggedIn == true && pendingShare != null) {
+                        navController.navigate("nuevo_requerimiento_ia")
                     }
                 }
 
@@ -73,6 +89,32 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        when {
+            intent.type == "text/plain" -> {
+                intent.getStringExtra(Intent.EXTRA_TEXT)?.let {
+                    PendingShareHolder.set(PendingShare.Texto(it))
+                }
+            }
+            intent.type?.startsWith("image/") == true -> {
+                val uri = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                uri?.let { PendingShareHolder.set(PendingShare.Imagen(it)) }
             }
         }
     }

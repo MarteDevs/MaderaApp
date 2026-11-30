@@ -13,3 +13,15 @@
 .externalNativeBuild
 .cxx
 local.properties
+keystore.properties
+
+# Firma de release: el archivo real vive solo en disco, nunca en git
+# (ver keystore.properties.example)
+app/release.keystore
+
+# Logs y volcados de crash de la JVM/Gradle, no aportan nada versionados
+*.log
+hs_err_pid*.log
+replay_pid*.log
+
+.codebase-memory/
