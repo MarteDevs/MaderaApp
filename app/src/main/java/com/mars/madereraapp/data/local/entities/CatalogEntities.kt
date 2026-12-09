@@ -2,12 +2,13 @@ package com.mars.madereraapp.data.local.entities
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.google.gson.annotations.SerializedName
 
 @Entity(tableName = "minas")
 data class MinaEntity(
     @PrimaryKey val id: Int,
     val nombre: String,
-    val razonSocial: String?,
+    @SerializedName("razon_social") val razonSocial: String?,
     val ruc: String?,
     val estado: Int
 )
@@ -17,8 +18,8 @@ data class ArticuloEntity(
     @PrimaryKey val id: Int,
     val codigo: String?,
     val nombre: String,
-    val precioProveedor: Double,
-    val precioMina: Double
+    @SerializedName("precio_proveedor") val precioProveedor: Double,
+    @SerializedName("precio_mina") val precioMina: Double
 )
 
 @Entity(tableName = "proveedores")

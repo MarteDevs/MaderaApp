@@ -11,14 +11,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mars.madereraapp.data.local.entities.ArticuloEntity
@@ -95,14 +96,30 @@ fun NuevoRequerimientoIAScreen(
                 }
             }
             uiState.error != null -> {
-                EmptyStateBox(
-                    icon = Icons.Default.Warning,
-                    title = "No se pudo procesar",
-                    subtitle = uiState.error ?: "",
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding)
-                )
+                        .background(BackgroundLight)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    EmptyStateBox(
+                        icon = Icons.Default.Warning,
+                        title = "No se pudo procesar",
+                        subtitle = uiState.error ?: "",
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (uiState.puedeReintentar) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        IndustrialButton(onClick = viewModel::reintentar) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Reintentar", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
             else -> {
                 Column(
@@ -111,87 +128,119 @@ fun NuevoRequerimientoIAScreen(
                         .padding(padding)
                         .background(BackgroundLight)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        SectionHeader(title = "Datos del pedido")
-
-                        if (uiState.destinatarioSinIdentificar != null) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = ColorPending.copy(alpha = 0.15f)
-                            ) {
-                                Text(
-                                    "No se identificó automáticamente a \"${uiState.destinatarioSinIdentificar}\". Elegí la mina o el supervisor correspondiente.",
-                                    modifier = Modifier.padding(12.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextPrimary
-                                )
-                            }
-                        }
-
-                        GlassTextField(
-                            value = uiState.fecha,
-                            onValueChange = viewModel::actualizarFecha,
-                            label = "Fecha (YYYY-MM-DD)"
-                        )
-
-                        GlassDropdown(
-                            label = "Mina",
-                            options = minas,
-                            selectedOption = uiState.mina,
-                            onOptionSelected = viewModel::seleccionarMina,
-                            optionLabel = { it.nombre },
-                            expanded = minaExpanded,
-                            onExpandedChange = { minaExpanded = it }
-                        )
-
-                        GlassDropdown(
-                            label = "Supervisor (opcional)",
-                            options = supervisores,
-                            selectedOption = uiState.supervisor,
-                            onOptionSelected = viewModel::seleccionarSupervisor,
-                            optionLabel = { it.nombre },
-                            expanded = supervisorExpanded,
-                            onExpandedChange = { supervisorExpanded = it }
-                        )
-
-                        GlassDropdown(
-                            label = "Proveedor",
-                            options = proveedores,
-                            selectedOption = uiState.proveedor,
-                            onOptionSelected = viewModel::seleccionarProveedor,
-                            optionLabel = { it.nombre },
-                            expanded = proveedorExpanded,
-                            onExpandedChange = { proveedorExpanded = it }
-                        )
-                    }
-
-                    HorizontalDivider(color = DividerColor, modifier = Modifier.padding(horizontal = 16.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SectionHeader(title = "Artículos")
-                        TextButton(onClick = viewModel::agregarLinea) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Agregar línea")
-                        }
-                    }
-
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)
                             .padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 16.dp)
+                        contentPadding = PaddingValues(top = 10.dp, bottom = 16.dp)
                     ) {
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SectionHeader(title = "Datos del pedido")
+
+                                if (uiState.destinatarioSinIdentificar != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = ColorPending.copy(alpha = 0.15f)
+                                    ) {
+                                        Text(
+                                            "No se identificó automáticamente a \"${uiState.destinatarioSinIdentificar}\". Elegí la mina o el supervisor correspondiente.",
+                                            modifier = Modifier.padding(12.dp),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextPrimary
+                                        )
+                                    }
+                                }
+
+                                GlassTextField(
+                                    value = uiState.fecha,
+                                    onValueChange = viewModel::actualizarFecha,
+                                    label = "Fecha (YYYY-MM-DD)"
+                                )
+
+                                GlassDropdown(
+                                    label = "Mina",
+                                    options = minas,
+                                    selectedOption = uiState.mina,
+                                    onOptionSelected = viewModel::seleccionarMina,
+                                    optionLabel = { it.nombre },
+                                    expanded = minaExpanded,
+                                    onExpandedChange = { minaExpanded = it }
+                                )
+
+                                GlassDropdown(
+                                    label = "Supervisor (opcional)",
+                                    options = supervisores,
+                                    selectedOption = uiState.supervisor,
+                                    onOptionSelected = viewModel::seleccionarSupervisor,
+                                    optionLabel = { it.nombre },
+                                    expanded = supervisorExpanded,
+                                    onExpandedChange = { supervisorExpanded = it }
+                                )
+
+                                GlassDropdown(
+                                    label = "Proveedor",
+                                    options = proveedores,
+                                    selectedOption = uiState.proveedor,
+                                    onOptionSelected = viewModel::seleccionarProveedor,
+                                    optionLabel = { it.nombre },
+                                    expanded = proveedorExpanded,
+                                    onExpandedChange = { proveedorExpanded = it }
+                                )
+
+                                // Condición especial de pago (Normal por defecto, DIRECTO para Alfredo / Fabiana)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            "Condición de Pago",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = TextPrimary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            if (uiState.tipoPago == "DIRECTO")
+                                                "DIRECTO (Alfredo / Fabiana: no pagan Poltand)"
+                                            else
+                                                "Pago Normal (Proveedor)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSecondary
+                                        )
+                                    }
+                                    FilterChip(
+                                        selected = uiState.tipoPago == "DIRECTO",
+                                        onClick = viewModel::toggleTipoPago,
+                                        label = { Text("DIRECTO") },
+                                        leadingIcon = if (uiState.tipoPago == "DIRECTO") {
+                                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                        } else null
+                                    )
+                                }
+
+                                HorizontalDivider(color = DividerColor, modifier = Modifier.padding(top = 4.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SectionHeader(
+                                        title = "Artículos",
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(onClick = viewModel::agregarLinea) {
+                                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Agregar línea")
+                                    }
+                                }
+                            }
+                        }
+
                         itemsIndexed(uiState.detalles) { index, linea ->
                             LineaRequerimientoCard(
                                 linea = linea,

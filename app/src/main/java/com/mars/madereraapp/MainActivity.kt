@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -35,7 +36,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handleShareIntent(intent)
+        if (savedInstanceState == null) {
+            handleShareIntent(intent)
+        }
         enableEdgeToEdge()
         setContent {
             MadereraAppTheme {
@@ -56,9 +59,25 @@ class MainActivity : ComponentActivity() {
                 // Si llegó algo compartido desde WhatsApp y ya hay sesión, abrir la
                 // pantalla de confirmación. Si todavía no hay sesión, queda guardado
                 // en PendingShareHolder hasta que el usuario inicie sesión.
+                // launchSingleTop evita apilar la misma pantalla si llega un segundo
+                // share mientras ya se está en ella.
                 LaunchedEffect(isLoggedIn, pendingShare) {
                     if (isLoggedIn == true && pendingShare != null) {
-                        navController.navigate("nuevo_requerimiento_ia")
+                        navController.navigate("nuevo_requerimiento_ia") {
+                            launchSingleTop = true
+                        }
+                    }
+                }
+
+                // Si un share nuevo pisó a uno anterior sin revisar, avisar en vez
+                // de perderlo en silencio.
+                LaunchedEffect(Unit) {
+                    PendingShareHolder.descartado.collectLatest {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Se reemplazó el pedido compartido anterior (no se había revisado) por el nuevo.",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
 
@@ -101,20 +120,23 @@ class MainActivity : ComponentActivity() {
 
     private fun handleShareIntent(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND) return
+        if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+
         when {
-            intent.type == "text/plain" -> {
-                intent.getStringExtra(Intent.EXTRA_TEXT)?.let {
+            intent.type?.startsWith("text/") == true -> {
+                intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let {
                     PendingShareHolder.set(PendingShare.Texto(it))
                 }
             }
             intent.type?.startsWith("image/") == true -> {
-                val uri = if (Build.VERSION.SDK_INT >= 33) {
+                val uri = (if (Build.VERSION.SDK_INT >= 33) {
                     intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
                 } else {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(Intent.EXTRA_STREAM)
-                }
-                uri?.let { PendingShareHolder.set(PendingShare.Imagen(it)) }
+                }) ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                val caption = intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+                uri?.let { PendingShareHolder.set(PendingShare.Imagen(it, caption)) }
             }
         }
     }

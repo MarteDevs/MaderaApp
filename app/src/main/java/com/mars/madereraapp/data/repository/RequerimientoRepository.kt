@@ -8,7 +8,10 @@ import com.mars.madereraapp.data.remote.ParseoIARequest
 import com.mars.madereraapp.data.remote.ParseoIAResponse
 import com.mars.madereraapp.data.remote.RequerimientoApiService
 import com.mars.madereraapp.data.remote.RequerimientoRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import org.json.JSONObject
+import retrofit2.HttpException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -66,7 +69,8 @@ class RequerimientoRepository @Inject constructor(
         minaNombre: String,
         supervisorId: Int?,
         supervisorNombre: String?,
-        detalles: List<RequerimientoDetalleEntity>
+        detalles: List<RequerimientoDetalleEntity>,
+        tipoPago: String? = null
     ): Long {
         val requerimiento = RequerimientoEntity(
             fecha = fecha,
@@ -75,7 +79,8 @@ class RequerimientoRepository @Inject constructor(
             supervisor_id = supervisorId,
             supervisorNombre = supervisorNombre,
             estado = "PENDIENTE",
-            isPendingSync = true
+            isPendingSync = true,
+            tipoPago = tipoPago
         )
         val localId = dao.insertRequerimiento(requerimiento)
         val detallesWithId = detalles.map { it.copy(localRequerimientoId = localId) }
@@ -133,6 +138,17 @@ class RequerimientoRepository @Inject constructor(
     suspend fun parsearIA(texto: String?, imagenBase64: String?): Result<ParseoIAResponse> {
         return try {
             Result.success(apiService.parsearIA(ParseoIARequest(texto = texto, imagen_base64 = imagenBase64)))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            val mensajeServidor = try {
+                e.response()?.errorBody()?.string()?.let { raw ->
+                    JSONObject(raw).optString("mensaje").takeIf { it.isNotBlank() }
+                }
+            } catch (_: Exception) {
+                null
+            }
+            Result.failure(Exception(mensajeServidor ?: "Error del servidor (${e.code()})", e))
         } catch (e: Exception) {
             e.printStackTrace()
             Result.failure(e)

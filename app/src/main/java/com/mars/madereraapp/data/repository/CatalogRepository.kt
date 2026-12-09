@@ -54,4 +54,14 @@ class CatalogRepository @Inject constructor(
             // In a real app, handle error (e.g., logging or retry)
         }
     }
+
+    suspend fun fetchPreciosPorProveedor(proveedorId: Int): Map<Int, Pair<Double, Double>> {
+        return try {
+            apiService.getPreciosPorProveedor(proveedorId)
+                .associate { it.articulo_id to (it.precio_proveedor to it.precio_mina) }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            emptyMap()
+        }
+    }
 }
